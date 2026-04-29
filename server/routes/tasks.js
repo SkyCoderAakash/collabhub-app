@@ -5,9 +5,11 @@ const authMiddleware = require('../middleware/auth');
 
 router.get('/:channelId', authMiddleware, async (req, res) => {
   try {
-    const tasks = await Task.find({ channelId: req.params.channelId });
-    res.json({ tasks });
+    const tasks = await Task.find({ channelId: req.params.channelId })
+      .populate('assignedUser', 'username')
+    res.json(tasks);
   } catch (err) {
+    console.log(err)
     res.status(500).json({ error: err.message });
   }
 });

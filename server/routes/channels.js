@@ -38,8 +38,14 @@ router.post('/join/:id', authMiddleware, async (req, res) => {
     if (!channel) {
       return res.status(404).json({ message: 'Channel not found' });
     }
-    channel.members.push(req.user.id);
-    await channel.save();
+    const isAlreadyMember = channel.members.some(
+      m => m.toString() === req.user.id.toString()
+    )
+
+    if (!isAlreadyMember) {
+      channel.members.push(req.user.id)
+      await channel.save()
+    }
 
     res.json({ message: 'Joined channel', channel });
   } catch (err) {

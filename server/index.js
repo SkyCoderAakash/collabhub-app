@@ -17,8 +17,7 @@ const io = new Server(server, {
 app.use(cors());
 app.use(express.json());
 
-const MONGO_URI = 'mongodb://collabhub_app_user:CollabHub%40123Strong@64.227.135.33:17017/collabhub_app_db?authSource=collabhub_app_db';
-
+const MONGO_URI = process.env.MONGO_URI;
 console.log(MONGO_URI)
 mongoose.connect(MONGO_URI)
   .then(() => console.log('MongoDB connected'))
@@ -33,18 +32,26 @@ io.on('connection', (socket) => {
   console.log('user connected:', socket.id);
 
   socket.on('joinChannel', (channelId) => {
-    console.log(`User wants to join channel ${channelId}`);
+    socket.join(channelId);
+    console.log(`Socket ${socket.id} joined channel: ${channelId}`);
+  });
+
+  socket.on('leaveChannel', (channelId) => {
+    socket.leave(channelId);
+    console.log(`Socket ${socket.id} left channel: ${channelId}`);
   });
 
   socket.on('sendMessage', (data) => {
-    io.emit('newMessage', data);
-    io.emit('newMessage', data);
+    io.to(data.channelId).emit('newMessage', data);
   });
 
   socket.on('taskUpdated', (data) => {
-    io.emit('taskUpdate', data);
+    io.to(data.channelId).emit('task_update', data);
   });
 
+  socket.on('disconnect', () => {
+    console.log('User disconnected:', socket.id);
+  });
 });
 
 const PORT = process.env.PORT || 5000;

@@ -87,14 +87,22 @@ export default function ChannelDetail() {
   useEffect(() => {
     socket.emit('joinChannel', id)
 
-    socket.on('newMessage', (msg) => {
+    const handleNewMessage = (msg) => {
       setMessages(prev => [...prev, msg])
-    })
+    }
 
-    socket.on('task_update', () => {
+    const handleTaskUpdate = () => {
       fetchTasks()
-    })
+    }
 
+    socket.on('newMessage', handleNewMessage)
+    socket.on('task_update', handleTaskUpdate)
+
+    return () => {
+      socket.off('newMessage', handleNewMessage)
+      socket.off('task_update', handleTaskUpdate)
+      socket.emit('leaveChannel', id)
+    }
   }, [id])
 
   useEffect(() => {
@@ -154,7 +162,6 @@ export default function ChannelDetail() {
       timestamp: new Date()
     }
 
-    setMessages(prev => [...prev, msgData])
     socket.emit('sendMessage', msgData)
 
     try {
@@ -170,7 +177,7 @@ export default function ChannelDetail() {
 
   const createTask = async () => {
     try {
-      await axios.post(
+      const res = await axios.post(
         `${API_URL}/tasks/create`,
         {
           title: taskTitle,
@@ -184,18 +191,36 @@ export default function ChannelDetail() {
       setTaskDesc('')
       setTaskAssignee('')
       setShowTaskForm(false)
-      fetchTasks()
+      setTasks(prev => [...prev, res.data]);
+      socket.emit('taskUpdated', { channelId: id });
     } catch (err) { console.error(err) }
   }
 
   const updateTaskStatus = async (taskId, newStatus) => {
+    // Store old status for rollback
+    const oldTask = tasks.find(t => t._id === taskId)
+    const oldStatus = oldTask?.status
+
+    // Update UI immediately
+    setTasks(prev => prev.map(t => 
+      t._id === taskId ? { ...t, status: newStatus } : t
+    ))
+
     try {
       await axios.put(
         `${API_URL}/tasks/update/${taskId}`,
         { status: newStatus },
         { headers: { Authorization: token } }
       )
-    } catch (err) { console.error(err) }
+      // Notify other users in channel
+      socket.emit('taskUpdated', { taskId, status: newStatus, channelId: id })
+    } catch (err) {
+      // Rollback if API fails
+      setTasks(prev => prev.map(t => 
+        t._id === taskId ? { ...t, status: oldStatus } : t
+      ))
+      console.error(err)
+    }
   }
 
   const isMine = (msg) => msg.sender?._id === user._id || msg.sender === user._id
